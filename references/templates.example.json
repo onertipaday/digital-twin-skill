@@ -1,0 +1,20 @@
+{
+  "office_vertical": {
+    "description": "Vertical 9:16 (1080x1920) - Indoor office, neutral lighting",
+    "source": "/absolute/path/to/your/vertical_base_clip.mp4",
+    "orientation": "vertical",
+    "width": 1080,
+    "height": 1920,
+    "fps": 25,
+    "duration_sec": 45.0
+  },
+  "office_landscape": {
+    "description": "Landscape 16:9 (1280x720) - Indoor office, presentation/YouTube framing",
+    "source": "/absolute/path/to/your/landscape_base_clip.mp4",
+    "orientation": "landscape",
+    "width": 1280,
+    "height": 720,
+    "fps": 25,
+    "duration_sec": 50.0
+  }
+}

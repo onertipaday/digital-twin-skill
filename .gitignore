@@ -1,0 +1,30 @@
+# Personal media, voiceprints, and generated outputs (NEVER commit)
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.m4a
+*.mp3
+*.ogg
+*.flac
+*.pkl
+*.npy
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+
+# Local config and caches
+cache/
+voice_ref/
+templates.json
+work*/
+output*/
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
