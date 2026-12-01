@@ -16,12 +16,14 @@
 *.safetensors
 *.onnx
 
-# Local config and caches
+# Local config, caches, and release zips
 cache/
 voice_ref/
 templates.json
 work*/
 output*/
+dist/
+*.zip
 
 # Python & OS
 __pycache__/

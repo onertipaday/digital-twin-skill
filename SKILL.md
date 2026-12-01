@@ -1,15 +1,21 @@
 ---
 name: digital-twin
-description: Generate realistic local talking-head digital twin videos on an NVIDIA GPU (>= 8 GB VRAM) from either a real voice recording or a multilingual text script (voice cloning). Combines RNNoise + EBU R128 audio cleaning, Qwen3-TTS cross-lingual synthesis, MuseTalk v1.5 lip-sync, and deterministic GFPGAN v1.4 mouth/beard sharpening. Works across Antigravity, Claude Code, and OpenAI Codex.
+description: Generate realistic local talking-head digital twin videos on an NVIDIA GPU (>= 8 GB VRAM) from a real voice recording or multilingual text script via voice cloning. Combines RNNoise + EBU R128 audio cleaning, Qwen3-TTS cross-lingual synthesis, MuseTalk v1.5 lip-sync, and deterministic GFPGAN v1.4 lower-face sharpening. Use when asked to create a talking-head video, lip-sync an avatar or base clip to audio, dub a speaker into another language with their cloned voice, or sharpen lip-sync mouth and beard details.
+license: MIT
+compatibility: Requires Linux, NVIDIA GPU (>= 8 GB VRAM), ffmpeg, ffprobe, git, curl, uv, and ~21 GB disk space for local model weights.
+metadata:
+  author: onertipaday
+  version: "1.0.0"
+  repository: https://github.com/onertipaday/digital-twin-skill
 ---
 
 # Digital Twin Video Pipeline
 
-Local, GPU-accelerated talking-head video generation that preserves real upper-face expressions, eye blinks, glasses, and lighting while lip-syncing the lower face to either **a real voice recording** or **a cloned voice in another language** (e.g. Italian, English).
+Local, GPU-accelerated talking-head video generation that preserves real upper-face expressions, eye blinks, glasses, and lighting while lip-syncing the lower face to either **a real voice recording** or **a cloned voice in another language** (e.g. Italian, English, French, Spanish, German).
 
 ## Architecture & Paths
 
-This skill separates portable code (this directory) from local user data and large model weights:
+This skill keeps portable scripts in `<skill_dir>/scripts/` and stores personal media and model weights strictly locally:
 
 | Component | Default Location | Override Env Var |
 |---|---|---|
@@ -17,63 +23,60 @@ This skill separates portable code (this directory) from local user data and lar
 | Personal templates & voice reference | `~/.config/digital-twin/` | `DIGITAL_TWIN_CONFIG` |
 | Models & Python virtualenvs (~21 GB) | `~/.local/share/digital_twin/` | `DIGITAL_TWIN_HOME` |
 
-Required layout under `$DIGITAL_TWIN_CONFIG`:
-- `templates.json` — map of template names to local source video paths (see `references/templates.example.json`)
-- `voice_ref/ref.wav` + `voice_ref/ref.txt` — clean 10–15 s 24 kHz mono voice sample + exact transcript (only needed for `--script` TTS mode)
+Layout under `$DIGITAL_TWIN_CONFIG`:
+- `templates.json` — registered base video clips (auto-managed via `twin.py add-template`)
+- `voice_ref/ref.wav` + `voice_ref/ref.txt` — clean 10–15 s 24 kHz mono voice clip + exact transcript (only needed for `--script` TTS mode)
 - `cache/<template>/` — auto-generated 25 fps normalized video and cached face landmarks (`coords.pkl`, `lm5pt.npy`)
 
 ## Prerequisites Check
 
-Before rendering, verify the environment:
-
-```bash
-python3 <skill_dir>/scripts/twin.py list
-```
-
-If the runtime or models are missing, run the one-time installer (requires internet & `uv`):
-
-```bash
-bash <skill_dir>/scripts/setup.sh
-```
-
-If `~/.config/digital-twin/templates.json` does not exist yet, initialize it:
-
-```bash
-python3 <skill_dir>/scripts/twin.py init-config
-```
-
-Then ask the user for at least one base talking-head video clip (30–90 s, eye-level camera, steady lighting, hands out of frame) to register in `templates.json`.
+1. Run the built-in health check first:
+   ```bash
+   python3 <skill_dir>/scripts/twin.py doctor
+   ```
+2. If models or virtualenvs are missing, run the one-time installer (pinned versions + SHA-256 verified downloads):
+   ```bash
+   bash <skill_dir>/scripts/setup.sh
+   ```
+3. If no template is registered yet, ask the user for a clean talking-head clip (30–90 s, eye-level camera, steady lighting, hands out of frame) and register it automatically:
+   ```bash
+   python3 <skill_dir>/scripts/twin.py add-template office_vertical --video /path/to/clip.mp4
+   ```
+4. View registered templates anytime:
+   ```bash
+   python3 <skill_dir>/scripts/twin.py list
+   ```
 
 ## End-to-End Workflow
 
 ### Mode A: Real voice recording (highest quality, recommended)
-Best for authentic pronunciation of domain/scientific/Latin terms.
+Best for authentic cadence and domain-specific, scientific, or Latin terms.
 
-1. Run the unified CLI:
+1. Render directly from any audio recording (`.m4a`, `.wav`, `.mp3`, `.ogg`):
    ```bash
    python3 <skill_dir>/scripts/twin.py render \
      --template <template_name> \
      --audio /path/to/recording.m4a \
      --out /path/to/output.mp4
    ```
-   This automatically applies:
-   - High-pass filter (90 Hz) + native neural **RNNoise** (`librnnoise.so.0`, falls back to `afftdn`)
+   This automatically runs:
+   - 90 Hz high-pass + native neural **RNNoise** (`librnnoise.so.0`, falls back to `ffmpeg afftdn`)
    - Leading/trailing silence trim + two-pass linear EBU R128 loudness normalization (`-16 LUFS`, `-1.5 dBTP`)
-   - **MuseTalk v1.5** (fp16) lip-sync with seamless boomerang looping when audio exceeds template length
-   - Deterministic **GFPGAN v1.4** (`float32`, `randomize_noise=False`, `alpha=0.90`, LAB skin-tone matched) blended strictly into a feathered lower-face FFHQ mask (`y > 278` so eyes and glasses remain untouched)
+   - **MuseTalk v1.5** (fp16) lip-sync with smooth ping-pong/boomerang looping when audio exceeds template duration
+   - Deterministic **GFPGAN v1.4** (`float32`, `randomize_noise=False`, `alpha=0.90`, LAB skin-tone matching) blended strictly inside a feathered lower-face FFHQ mask (`y > 278` so eyes and glasses stay 100% original pixels)
    - H.264 High `yuv420p` (`CRF 17`) + AAC 48 kHz stereo 192 kbps + `+faststart`
 
-2. Use `--no-sharpen` for a fast ~4 min draft preview before running the full GFPGAN pass (+3 min).
+2. Pass `--no-sharpen` for a faster draft preview (~4 min on 8 GB VRAM) before running the full GFPGAN pass (+3 min).
 
 ### Mode B: Text script / cross-lingual dubbing (Qwen3-TTS)
-Best for translating an existing talk into another language (e.g. English dub from an Italian voice reference) or quick drafts.
+Best for dubbing a speaker into another language or producing rapid script drafts.
 
-1. **Prepare TTS-friendly text first.** Before synthesizing cross-lingually:
-   - Spell out years and ordinals in target-language words (e.g. `twenty twenty-six`, `September tenth`) to prevent source-language digit bleed-through.
+1. **Prepare TTS-friendly text:**
+   - Spell out years and ordinals in target-language words (e.g. `twenty twenty-six`, `September tenth`) to avoid source-language digit bleed-through.
    - Spell tricky acronyms phonetically if needed (e.g. `Vee Ar Tee`, `Ess Oh Eye`).
-   - Keep sentences clear and under ~230 characters per chunk (the worker splits automatically).
+   - Keep sentences clear; the worker chunks automatically (~230 chars per chunk).
 
-2. **Synthesize and QA the audio BEFORE lip-sync** (saves GPU time if a word needs tweaking):
+2. **Synthesize audio BEFORE lip-sync** (so pronunciation fixes don't waste video render time):
    ```bash
    python3 <skill_dir>/scripts/twin.py synth \
      --script /path/to/script.txt \
@@ -81,16 +84,16 @@ Best for translating an existing talk into another language (e.g. English dub fr
      --out /tmp/draft_voice.wav
    ```
 
-3. **Mandatory Audio QA step:**
-   - **If your agent supports listening to audio natively** (e.g. Antigravity/Gemini): read `/tmp/draft_voice.wav` and listen for slurred words, wrong-language digits, or clipped endings.
-   - **If your agent is text-only** (e.g. Claude Code, Codex): run the built-in Whisper + loudness QA script:
+3. **Mandatory Audio QA:**
+   - **Audio-capable agents** (e.g. Antigravity/Gemini): read `/tmp/draft_voice.wav` and listen for slurred words, wrong-language numbers, or clipped endings.
+   - **Text-only agents** (e.g. Claude Code, Codex, Cursor): run the built-in loudness + Whisper ASR diff check:
      ```bash
      python3 <skill_dir>/scripts/twin.py qa \
        --audio /tmp/draft_voice.wav \
        --script /path/to/script.txt \
        --lang en
      ```
-     Compare the ASR transcript against the target script and fix phonetic spellings until clean.
+     Fix phonetic spellings and re-synthesize until the transcript matches cleanly.
 
 4. **Render video from the verified audio** (pass `--no-denoise --no-trim` since TTS audio is already clean):
    ```bash
@@ -103,9 +106,9 @@ Best for translating an existing talk into another language (e.g. English dub fr
 
 ## Mandatory Visual & Technical Verification
 
-After every render, run these checks before handing the video to the user:
+Run both checks before delivering the final `.mp4`:
 
-1. **Verify streams & A/V duration sync:**
+1. **Verify streams & A/V sync:**
    ```bash
    ffprobe -v error -show_entries format=duration,size \
      -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration \
@@ -113,18 +116,15 @@ After every render, run these checks before handing the video to the user:
    ```
    Confirm video and audio durations match within `<= 0.05 s`, pixel format is `yuv420p`, and audio is 48 kHz AAC.
 
-2. **Generate and inspect a 3x3 face contact sheet:**
+2. **Inspect a 3x3 face contact sheet:**
    ```bash
    ffmpeg -y -v warning -i /path/to/output.mp4 \
      -vf "fps=1/6,scale=360:-2,tile=3x3" -frames:v 1 -update 1 /tmp/twin_check.jpg
    ```
-   Inspect `/tmp/twin_check.jpg` to verify:
-   - Natural mouth opening/closing across timeline
-   - Clean lower-face blend (no box seam, no color shift)
-   - Crisp lip/facial-hair texture with eyes and glasses untouched
+   Check `/tmp/twin_check.jpg` for natural mouth motion, seamless jaw blending, crisp lip/facial-hair texture, and untouched eyes/glasses.
 
 ## Important Guardrails
 
 - **Privacy:** Never commit personal base videos, voiceprints (`*.wav`, `*.m4a`), or cached landmarks into public repositories.
-- **VRAM budget (8 GB GPUs):** Keep `--musetalk-batch 4` and `--gfpgan-batch 2` defaults to avoid CUDA OOM.
-- **Sandbox/runtime quirks:** See `references/troubleshooting.md` for PyTorch 2.6+ `weights_only=False`, `TORCH_COMPILE_DISABLE=1`, `TRITON_CACHE_DIR`, offline HuggingFace snapshot paths, and Linux PipeWire per-app mute checks.
+- **VRAM budget (8 GB GPUs):** Keep `--musetalk-batch 4` and `--gfpgan-batch 2` defaults to prevent CUDA OOM.
+- **Troubleshooting:** Read `references/troubleshooting.md` for PyTorch 2.6+ scoped `weights_only=False`, Triton cache overrides, GFPGAN `float32`, offline HuggingFace snapshots, and phonetic TTS tips.

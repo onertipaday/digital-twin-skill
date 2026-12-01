@@ -81,7 +81,12 @@ def get_template_5pt_landmarks(base_video: str, cache_path: str, device: str) ->
         raw_pts.append(last_valid)
     cap.release()
 
-    first_valid = next(p for p in raw_pts if p is not None)
+    first_valid = next((p for p in raw_pts if p is not None), None)
+    if first_valid is None:
+        raise RuntimeError(
+            f"No face detected in any frame of {base_video}. "
+            "Check that the template clip clearly shows a front-facing head."
+        )
     arr = np.stack([first_valid if p is None else p for p in raw_pts], axis=0)
     smooth = arr.copy()
     smooth[:, :3, :] = gaussian_smooth_1d(arr[:, :3, :], sigma=1.5)

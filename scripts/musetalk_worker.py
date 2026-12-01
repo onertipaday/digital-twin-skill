@@ -72,7 +72,12 @@ def extract_smoothed_bboxes(video_path: str, cache_path: str, device: str) -> li
         raw_coords.append(last_valid)
     cap.release()
 
-    first_valid = next(c for c in raw_coords if c is not None)
+    first_valid = next((c for c in raw_coords if c is not None), None)
+    if first_valid is None:
+        raise RuntimeError(
+            f"No face detected in any frame of {video_path}. "
+            "Check that the template clip clearly shows a front-facing head."
+        )
     arr = np.array([first_valid if c is None else c for c in raw_coords], dtype=np.float64)
     kernel = np.array([0.1, 0.2, 0.4, 0.2, 0.1], dtype=np.float64)
     pad = np.pad(arr, ((2, 2), (0, 0)), mode="edge")
@@ -162,6 +167,8 @@ def main():
             break
         x1, y1, x2, y2 = coords[min(idx, len(coords) - 1)]
         y2_m = min(y2 + EXTRA_MARGIN, H)
+        if x2 <= x1 or y2_m <= y1:
+            raise RuntimeError(f"Invalid face bounding box {(x1, y1, x2, y2_m)} at frame {idx}")
         crop = cv2.resize(frame[y1:y2_m, x1:x2], (256, 256), interpolation=cv2.INTER_LANCZOS4)
         input_latent_list.append(vae.get_latents_for_unet(crop).cpu())
     cap.release()
@@ -182,12 +189,18 @@ def main():
     del unet, vae, pe, whisper_chunks, input_latent_list
     torch.cuda.empty_cache()
 
-    # PyTorch 2.6+ defaults torch.load to weights_only=True, which rejects legacy .tar BiSeNet/ResNet18 weights
+    # PyTorch 2.6+ defaults torch.load to weights_only=True, which rejects legacy .tar BiSeNet/ResNet18 weights.
+    # Restrict weights_only=False strictly to the two SHA-256-verified face-parsing checkpoints.
+    _ALLOWED_LEGACY_CKPTS = {"resnet18-5c106cde.pth", "79999_iter.pth"}
     _orig_load = torch.load
-    def _compat_load(*a, **kw):
-        kw.setdefault("weights_only", False)
-        return _orig_load(*a, **kw)
-    torch.load = _compat_load
+
+    def _scoped_legacy_load(f, *a, **kw):
+        fname = os.path.basename(str(f)) if isinstance(f, (str, os.PathLike)) else ""
+        if fname in _ALLOWED_LEGACY_CKPTS:
+            kw.setdefault("weights_only", False)
+        return _orig_load(f, *a, **kw)
+
+    torch.load = _scoped_legacy_load
     try:
         fp = FaceParsing(left_cheek_width=LEFT_CHEEK_WIDTH, right_cheek_width=RIGHT_CHEEK_WIDTH)
     finally:
