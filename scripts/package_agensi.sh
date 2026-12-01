@@ -18,6 +18,9 @@ trap 'rm -rf "$TMP_STAGE"' EXIT
 mkdir -p "$OUT_DIR" "$TMP_STAGE/$SKILL_NAME"
 cp "$REPO_DIR/SKILL.md" "$REPO_DIR/LICENSE" "$TMP_STAGE/$SKILL_NAME/"
 cp -r "$REPO_DIR/scripts" "$REPO_DIR/references" "$TMP_STAGE/$SKILL_NAME/"
+if [ -d "$REPO_DIR/assets" ]; then
+  cp -r "$REPO_DIR/assets" "$TMP_STAGE/$SKILL_NAME/"
+fi
 
 # Strip dev/packaging artifacts from the distribution bundle
 find "$TMP_STAGE/$SKILL_NAME" -name "__pycache__" -type d -exec rm -rf {} +

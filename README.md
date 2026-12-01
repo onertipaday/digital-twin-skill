@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Digital Twin Logo" width="128" height="128">
+</p>
+
 # digital-twin-skill
 
 A cross-agent [Agent Skill](https://agentskills.io) (compatible with **Antigravity**, **Claude Code**, **OpenAI Codex**, **Cursor**, **GitHub Copilot**, and **Agensi.io**) and standalone CLI for generating realistic local talking-head digital twin videos on consumer NVIDIA GPUs (tested on 8 GB RTX A2000).
