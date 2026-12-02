@@ -4,7 +4,7 @@
 
 # digital-twin-skill
 
-A cross-agent [Agent Skill](https://agentskills.io) (compatible with **Antigravity**, **Claude Code**, **OpenAI Codex**, **Cursor**, **GitHub Copilot**, and **Agensi.io**) and standalone CLI for generating realistic local talking-head digital twin videos on consumer NVIDIA GPUs (tested on 8 GB RTX A2000).
+A cross-agent [Agent Skill](https://agentskills.io) (compatible with **Antigravity**, **Claude Code**, **OpenAI Codex**, **Cursor**, and **GitHub Copilot**) and standalone CLI for generating realistic local talking-head digital twin videos on consumer NVIDIA GPUs (tested on 8 GB RTX A2000).
 
 ## Features
 
@@ -87,14 +87,6 @@ python3 scripts/twin.py render \
 
 # Fast draft (skip GFPGAN sharpening)
 python3 scripts/twin.py render -t office_vertical -a recording.m4a --no-sharpen -o draft.mp4
-```
-
-## Packaging for Agensi.io
-
-Build a clean `dist/digital-twin.zip` (root folder `digital-twin/` matching `SKILL.md`'s `name`):
-
-```bash
-bash scripts/package_agensi.sh
 ```
 
 ## Privacy Note
